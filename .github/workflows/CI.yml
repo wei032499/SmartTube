@@ -1,9 +1,12 @@
-name: Build Debug APK
+name: Build & Release APK
 
 on:
   push:
     branches: [ "master" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -25,12 +28,16 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
 
-      - name: Update Version Name
+      - name: Update Version Name & Code
         id: get_version
         run: |
-          # Keep the original code to make the nightly and original builds interchangeable
+          BASE_CODE=$(grep "versionCode" smarttubetv/build.gradle | head -n 1 | awk '{print $2}')
+          NEW_CODE=$((BASE_CODE + github.run_number))
+          sed -i "s/versionCode .*/versionCode $NEW_CODE/" smarttubetv/build.gradle
           sed -i "s/versionName \"\(.*\)\"/versionName \"\1-nightly-${{ github.run_number }}\"/" smarttubetv/build.gradle
-          echo "VERSION_NAME=$(grep "versionName" smarttubetv/build.gradle | head -n 1 | awk -F'"' '{print $2}')" >> $GITHUB_OUTPUT
+          VERSION_NAME=$(grep "versionName" smarttubetv/build.gradle | head -n 1 | awk -F'"' '{print $2}')
+          echo "VERSION_NAME=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "VERSION_CODE=$NEW_CODE" >> $GITHUB_OUTPUT
 
       - name: Configure Build Signing
         if: ${{ env.HAS_SIGNING_KEY == 'true' }}
@@ -40,7 +47,7 @@ jobs:
           echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> keystore.properties
           echo "storeFile=${{ github.workspace }}/key.jks" >> keystore.properties
           echo "${{ secrets.SIGNING_KEY }}" | base64 --decode > ${{ github.workspace }}/key.jks
-    
+
       - name: Grant Gradle permissions
         run: chmod +x gradlew
 
@@ -82,7 +89,6 @@ jobs:
             filename=$(basename "$apk")
             sha256=$(sha256sum "$apk" | awk '{print $1}')
 
-            # Construct the dynamic badge URL using the hash
             badge_url="https://badges.cssnr.com/vt/id/$sha256?start=green&end=red&n=8"
             vt_link="https://www.virustotal.com/gui/file/$sha256"
 
@@ -116,3 +122,52 @@ jobs:
           name: SmartTube_${{ steps.get_version.outputs.VERSION_NAME }}_x86
           path: ./smarttubetv/build/outputs/apk/stbeta/release/*_x86.apk
           if-no-files-found: error
+
+      - name: Prepare Release Assets & Manifest
+        run: |
+          mkdir -p release_assets
+          cp ./smarttubetv/build/outputs/apk/stbeta/release/*_arm64-v8a.apk release_assets/smarttube_beta_arm64-v8a.apk
+          cp ./smarttubetv/build/outputs/apk/stbeta/release/*_armeabi-v7a.apk release_assets/smarttube_beta_armeabi-v7a.apk
+          cp ./smarttubetv/build/outputs/apk/stbeta/release/*_universal.apk release_assets/smarttube_beta_universal.apk
+          cp ./smarttubetv/build/outputs/apk/stbeta/release/*_x86.apk release_assets/smarttube_beta_x86.apk
+
+          cat <<EOF > release_assets/smarttube_beta.json
+          {
+              "package": {
+                  "downloadUrlList": [
+                      "https://github.com/wei032499/SmartTube/releases/download/latest/smarttube_beta_universal.apk"
+                  ],
+                  "downloadUrlList_arm64-v8a": [
+                      "https://github.com/wei032499/SmartTube/releases/download/latest/smarttube_beta_arm64-v8a.apk"
+                  ],
+                  "downloadUrlList_armeabi-v7a": [
+                      "https://github.com/wei032499/SmartTube/releases/download/latest/smarttube_beta_armeabi-v7a.apk"
+                  ],
+                  "downloadUrlList_x86": [
+                      "https://github.com/wei032499/SmartTube/releases/download/latest/smarttube_beta_x86.apk"
+                  ]
+              },
+              "${{ steps.get_version.outputs.VERSION_NAME }}": {
+                  "versionCode": ${{ steps.get_version.outputs.VERSION_CODE }},
+                  "changelog": [
+                      "SmartTube with Danmaku and VOD comment replay support"
+                  ],
+                  "changelog_zh": [
+                      "SmartTube 支援彈幕與一般影片留言彈幕重播"
+                  ]
+              }
+          }
+          EOF
+
+      - name: Publish GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes 2>/dev/null || true
+          git tag -d latest 2>/dev/null || true
+          git push origin :refs/tags/latest 2>/dev/null || true
+
+          gh release create latest \
+            release_assets/* \
+            --title "SmartTube Beta ${{ steps.get_version.outputs.VERSION_NAME }}" \
+            --notes "Automated release of SmartTube Beta with Danmaku & VOD replay support. Updated: $(date -u '+%Y-%m-%d %H:%M UTC')"
