@@ -1,0 +1,44 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Daily at midnight UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Sync upstream master
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git remote add upstream https://github.com/yuliskov/SmartTube.git || true
+          git fetch upstream master
+
+          if git merge upstream/master -m "chore(sync): merge upstream/master"; then
+            echo "Merge succeeded, pushing to origin master..."
+            git push origin master
+          else
+            echo "Merge conflict detected! Aborting merge..."
+            git merge --abort
+            gh issue create \
+              --title "⚠️ Upstream Sync Conflict Detected" \
+              --body "Automatic merge with upstream/master encountered conflicts. Please resolve manually on your local machine." \
+              || true
+            exit 1
+          fi

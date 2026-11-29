@@ -439,6 +439,9 @@
     <string name="releases">發佈</string>
     <string name="prefer_avc_over_vp9">解碼器選擇：偏好 avc 大過 vp9</string>
     <string name="open_chat">聊天/評論</string>
+    <string name="open_danmaku">彈幕</string>
+    <string name="danmaku_speed">彈幕速度</string>
+    <string name="danmaku_unavailable">無聊天室重播或時間戳留言</string>
     <string name="place_chat_left">把聊天室放在左邊</string>
     <string name="use_alt_speech_recognizer">替代語音辨識器</string>
     <string name="time_format">時間格式</string>

@@ -8,4 +8,6 @@ public interface ChatReceiver {
     }
     void addChatItem(ChatItem chatItem);
     void setCallback(Callback callback);
+    void removeCallback(Callback callback);
+    boolean isDanmakuOnly();
 }

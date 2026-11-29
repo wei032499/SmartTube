@@ -9,6 +9,7 @@ import android.widget.FrameLayout;
 import androidx.annotation.Nullable;
 import com.bumptech.glide.Glide;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.ChatReceiver;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 import com.stfalcon.chatkit.messages.MessagesListAdapter;
@@ -16,6 +17,7 @@ import com.stfalcon.chatkit.messages.MessagesListAdapter;
 public class LiveChatView extends com.stfalcon.chatkit.messages.MessagesList {
     private static final String SENDER_ID = LiveChatView.class.getSimpleName();
     private ChatReceiver mChatReceiver;
+    private ChatReceiver.Callback mCallback;
     private MessagesListAdapter<ChatItemMessage> mAdapter;
 
     public LiveChatView(Context context) {
@@ -37,9 +39,30 @@ public class LiveChatView extends com.stfalcon.chatkit.messages.MessagesList {
     }
 
     public void setChatReceiver(ChatReceiver chatReceiver) {
-        if (mChatReceiver != null) {
-            mChatReceiver.setCallback(null);
+        boolean enabled = chatReceiver != null && !chatReceiver.isDanmakuOnly() && PlayerData.instance(getContext()).isLiveChatEnabled();
+
+        if (!enabled) {
+            if (mChatReceiver != null && mCallback != null) {
+                mChatReceiver.removeCallback(mCallback);
+            }
             mChatReceiver = null;
+            mCallback = null;
+
+            if (mAdapter != null) {
+                mAdapter.clear();
+            }
+
+            setVisibility(View.GONE);
+            return;
+        }
+
+        if (mChatReceiver == chatReceiver && getVisibility() == View.VISIBLE) {
+            alignChat();
+            return;
+        }
+
+        if (mChatReceiver != null && mCallback != null) {
+            mChatReceiver.removeCallback(mCallback);
         }
 
         if (mAdapter != null) {
@@ -47,11 +70,6 @@ public class LiveChatView extends com.stfalcon.chatkit.messages.MessagesList {
         }
 
         mChatReceiver = chatReceiver;
-
-        if (mChatReceiver == null) {
-            setVisibility(View.GONE);
-            return;
-        }
 
         alignChat();
 
@@ -68,7 +86,8 @@ public class LiveChatView extends com.stfalcon.chatkit.messages.MessagesList {
             setAdapter(mAdapter);
         }
 
-        mChatReceiver.setCallback(chatItem -> mAdapter.addToStart(ChatItemMessage.from(chatItem), true));
+        mCallback = chatItem -> mAdapter.addToStart(ChatItemMessage.from(chatItem), true);
+        mChatReceiver.setCallback(mCallback);
     }
 
     private void alignChat() {
@@ -78,6 +97,8 @@ public class LiveChatView extends com.stfalcon.chatkit.messages.MessagesList {
             gravity = Gravity.LEFT;
         }
 
-        ((FrameLayout.LayoutParams)((ViewGroup) getParent()).getLayoutParams()).gravity = gravity;
+        ViewGroup parent = (ViewGroup) getParent();
+        ((FrameLayout.LayoutParams) parent.getLayoutParams()).gravity = gravity;
+        parent.requestLayout();
     }
 }

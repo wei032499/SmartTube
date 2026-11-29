@@ -83,6 +83,7 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.BackboneQueueNavigato
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.VideoPlayerGlue;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.VideoPlayerGlue.OnActionClickedListener;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.previewtimebar.StoryboardSeekDataProvider;
+import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.chat.DanmakuView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.chat.LiveChatView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.DateTimeView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.EndingTimeView;
@@ -937,7 +938,13 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     public void setChatReceiver(ChatReceiver chatReceiver) {
         if (getView() != null) {
             LiveChatView liveChat = getView().findViewById(R.id.live_chat);
-            liveChat.setChatReceiver(chatReceiver);
+            if (liveChat != null) {
+                liveChat.setChatReceiver(chatReceiver);
+            }
+            DanmakuView danmaku = getView().findViewById(R.id.danmaku_view);
+            if (danmaku != null) {
+                danmaku.setChatReceiver(chatReceiver);
+            }
         }
     }
 
@@ -1627,6 +1634,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
             if (liveChat != null) {
                 liveChat.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+
+            View danmaku = root.findViewById(R.id.danmaku_view);
+
+            if (danmaku != null) {
+                danmaku.setAlpha(show ? 1f : 0f);
             }
         }
     }
