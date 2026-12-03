@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
   actions: write
 
 jobs:
@@ -21,34 +20,61 @@ jobs:
 
       - name: Configure Git
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Sync upstream master
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MSC_DEPLOY_KEY: ${{ secrets.MSC_DEPLOY_KEY }}
         run: |
           git remote add upstream https://github.com/yuliskov/SmartTube.git || true
           git fetch upstream master
 
-          BEFORE_REV=$(git rev-parse HEAD)
-
-          if git merge upstream/master -m "chore(sync): merge upstream/master"; then
-            AFTER_REV=$(git rev-parse HEAD)
-            if [ "$BEFORE_REV" != "$AFTER_REV" ]; then
-              echo "New commits from upstream merged. Pushing to origin master..."
-              git push origin master
-              echo "Triggering Release build for the new upstream version..."
-              gh workflow run "Build & Release APK" --repo wei032499/SmartTube --ref master || true
-            else
-              echo "Already up-to-date with upstream. Nothing to release."
-            fi
-          else
-            echo "Merge conflict detected! Aborting merge..."
-            git merge --abort
-            gh issue create \
-              --title "⚠️ Upstream Sync Conflict Detected" \
-              --body "Automatic merge with upstream/master encountered conflicts. Please resolve manually on your local machine." \
-              || true
-            exit 1
+          if git merge-base --is-ancestor upstream/master HEAD; then
+            echo "Already up-to-date with upstream. Nothing to release."
+            exit 0
           fi
+
+          if ! git merge upstream/master -m "chore(sync): merge upstream/master"; then
+            CONFLICTS=$(git diff --name-only --diff-filter=U)
+            if [ "$CONFLICTS" != "MediaServiceCore" ]; then
+              echo "Merge conflict detected in:"
+              echo "$CONFLICTS"
+              git merge --abort
+              exit 1
+            fi
+
+            if [ -z "$MSC_DEPLOY_KEY" ]; then
+              echo "Submodule MediaServiceCore conflict, but MSC_DEPLOY_KEY secret is missing."
+              git merge --abort
+              exit 1
+            fi
+
+            KEY_FILE=$(mktemp)
+            trap 'rm -f "$KEY_FILE"' EXIT
+            printf '%s\n' "$MSC_DEPLOY_KEY" > "$KEY_FILE"
+            chmod 600 "$KEY_FILE"
+
+            UPSTREAM_MSC=$(git rev-parse upstream/master:MediaServiceCore)
+            echo "Resolving MediaServiceCore submodule conflict (upstream $UPSTREAM_MSC)..."
+            rm -rf MediaServiceCore
+            git clone --branch master https://github.com/wei032499/MediaServiceCore.git MediaServiceCore
+
+            (
+              cd MediaServiceCore
+              git fetch https://github.com/yuliskov/MediaServiceCore.git master
+              git cat-file -e "${UPSTREAM_MSC}^{commit}" 2>/dev/null || git fetch https://github.com/yuliskov/MediaServiceCore.git "$UPSTREAM_MSC"
+              git merge "$UPSTREAM_MSC" -m "chore(sync): merge upstream MediaServiceCore (${UPSTREAM_MSC:0:8})"
+              GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+                git push git@github.com:wei032499/MediaServiceCore.git master
+            )
+
+            git add MediaServiceCore
+            git commit -m "chore(sync): merge upstream/master"
+          fi
+
+          echo "New commits from upstream merged. Pushing to origin master..."
+          git push origin master
+          echo "Triggering Release build for the new upstream version..."
+          gh workflow run "Build & Release APK" --repo wei032499/SmartTube --ref master
