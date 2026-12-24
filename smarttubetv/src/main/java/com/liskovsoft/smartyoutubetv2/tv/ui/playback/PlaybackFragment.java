@@ -959,6 +959,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     }
 
     @Override
+    public boolean refreshSabr(MediaItemFormatInfo formatInfo) {
+        return mExoPlayerController != null && mExoPlayerController.refreshSabr(formatInfo);
+    }
+
+    @Override
     public void openDash(MediaItemFormatInfo formatInfo) {
         mExoPlayerController.openDash(formatInfo);
     }
@@ -991,6 +996,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     @Override
     public void openMerged(InputStream dashManifest, String hlsPlaylistUrl) {
         mExoPlayerController.openMerged(dashManifest, hlsPlaylistUrl);
+    }
+
+    @Override
+    public int getProtocol() {
+        return mExoPlayerController.getProtocol();
     }
 
     @Override
